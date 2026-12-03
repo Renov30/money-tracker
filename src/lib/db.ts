@@ -125,7 +125,7 @@ export async function initDb() {
       client.release();
     }
   } catch (error) {
-    console.warn('PostgreSQL database connection warning (fallback mode active):', error);
+    throw error;
   }
 }
 
@@ -144,8 +144,8 @@ export const db = {
         xpEarned: Number(r.xpEarned),
         deletedAt: r.deletedAt ? new Date(r.deletedAt).toISOString() : null,
       }));
-    } catch {
-      return [];
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -168,8 +168,7 @@ export const db = {
         deletedAt: r.deletedAt ? new Date(r.deletedAt).toISOString() : null,
       }));
     } catch (e) {
-      console.error('Error getting trash transactions:', e);
-      return [];
+      throw e;
     }
   },
 
@@ -183,8 +182,7 @@ export const db = {
       );
       return tx;
     } catch (e) {
-      console.error('Error adding transaction to DB:', e);
-      return tx;
+      throw e;
     }
   },
 
@@ -194,8 +192,8 @@ export const db = {
     try {
       await pool.query('UPDATE transactions SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -205,8 +203,8 @@ export const db = {
     try {
       await pool.query('UPDATE transactions SET deleted_at = NULL WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -216,8 +214,8 @@ export const db = {
     try {
       await pool.query('DELETE FROM transactions WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -227,8 +225,8 @@ export const db = {
     try {
       await pool.query('DELETE FROM transactions WHERE deleted_at IS NOT NULL AND user_id = $1', [userId]);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -243,8 +241,7 @@ export const db = {
       );
       return tx;
     } catch (e) {
-      console.error('Error updating transaction in DB:', e);
-      return tx;
+      throw e;
     }
   },
 
@@ -261,8 +258,8 @@ export const db = {
         currentAmount: Number(r.currentAmount),
         isMain: Boolean(r.isMain),
       }));
-    } catch {
-      return [];
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -275,8 +272,8 @@ export const db = {
         [goal.id, goal.title, goal.targetAmount, goal.currentAmount, goal.category, Boolean(goal.isMain), userId]
       );
       return goal;
-    } catch {
-      return goal;
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -291,8 +288,7 @@ export const db = {
       );
       return goal;
     } catch (e) {
-      console.error('Error updating goal in DB:', e);
-      return goal;
+      throw e;
     }
   },
 
@@ -302,8 +298,7 @@ export const db = {
       await pool.query('DELETE FROM goals WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
     } catch (e) {
-      console.error('Error deleting goal in DB:', e);
-      return false;
+      throw e;
     }
   },
 
@@ -325,8 +320,7 @@ export const db = {
 
       return true;
     } catch (e) {
-      console.error('Error toggling lock in goal in DB:', e);
-      return false;
+      throw e;
     }
   },
 
@@ -350,8 +344,7 @@ export const db = {
 
       return true;
     } catch (e) {
-      console.error('Error topUpGoal in DB:', e);
-      return false;
+      throw e;
     }
   },
 
@@ -365,8 +358,8 @@ export const db = {
         ...r,
         amount: Number(r.amount),
       }));
-    } catch {
-      return [];
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -400,9 +393,9 @@ export const db = {
           baseCash: Number(r.baseCash || 0),
         };
       }
-      return INITIAL_USER_STATS;
-    } catch {
-      return INITIAL_USER_STATS;
+      throw new Error('Statistik pengguna tidak ditemukan');
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -430,8 +423,8 @@ export const db = {
         ]
       );
       return stats;
-    } catch {
-      return stats;
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -443,8 +436,8 @@ export const db = {
         'SELECT id, name, type FROM custom_categories WHERE user_id = $1 ORDER BY created_at ASC', [userId]
       );
       return res.rows;
-    } catch {
-      return [];
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -457,8 +450,7 @@ export const db = {
       );
       return cat;
     } catch (e) {
-      console.error('Error adding category:', e);
-      return cat;
+      throw e;
     }
   },
 
@@ -467,8 +459,8 @@ export const db = {
     try {
       await pool.query('DELETE FROM custom_categories WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      throw e;
     }
   },
 
@@ -484,8 +476,7 @@ export const db = {
 
       return { id, name, type: oldCat.type };
     } catch (e) {
-      console.error('Error updating category:', e);
-      return null;
+      throw e;
     }
   },
 
