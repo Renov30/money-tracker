@@ -76,7 +76,7 @@ INSERT INTO users (id, username, password_hash, name, role, gender, age) VALUES
     (
         'user-admin',
         'admin',
-        'c833eff379f23c5fbd1c1bd57b5116e3:3f26b125b769b7972a7cacfd975c7e0cdfca8125bb201fa938ccab0fd1cd52829cddc024d4c03680a8f198224b25fe19fbf746edcfd73d1653dc2142045cef6a',
+        'c833eff379f23c5fbd1c1bd57b5116e3:69ee6968ef1b08912ab89eb28a8972ddf2fcb33c6a8ed2ca5d5932fe8fd680ff29620e806f16a81ddae42b800ea77d516ad0b1e94276aafb8db983343ce97d93',
         'Administrator Money Tracker',
         'admin',
         'pria',
