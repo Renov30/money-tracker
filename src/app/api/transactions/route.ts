@@ -5,18 +5,19 @@ import { Transaction } from '@/types';
 
 export async function GET(request: Request) {
   try {
-    if (!(await requireUser())) {
+    const user = await requireUser();
+    if (!user) {
       return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
     }
     const { searchParams } = new URL(request.url);
     const isTrash = searchParams.get('trash') === 'true';
 
     if (isTrash) {
-      const trashItems = await db.getTrashTransactions();
+      const trashItems = await db.getTrashTransactions(user.id);
       return NextResponse.json(trashItems);
     }
 
-    const transactions = await db.getTransactions();
+    const transactions = await db.getTransactions(user.id);
     return NextResponse.json(transactions);
   } catch (error) {
     console.error('Failed to get transactions:', error);
@@ -26,7 +27,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    if (!(await requireUser())) {
+    const user = await requireUser();
+    if (!user) {
       return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
     }
     const body = await request.json();
@@ -36,13 +38,13 @@ export async function POST(request: Request) {
       if (!body.id) {
         return NextResponse.json({ error: 'Transaction ID is required' }, { status: 400 });
       }
-      await db.restoreTransaction(body.id);
+      await db.restoreTransaction(user.id, body.id);
       return NextResponse.json({ success: true, id: body.id, action: 'restore' });
     }
 
     // 2. Action: Empty all trash
     if (body.action === 'empty_trash') {
-      await db.emptyTrash();
+      await db.emptyTrash(user.id);
       return NextResponse.json({ success: true, action: 'empty_trash' });
     }
 
@@ -58,10 +60,10 @@ export async function POST(request: Request) {
       xpEarned: xpReward,
     };
 
-    const saved = await db.addTransaction(newTx);
+    const saved = await db.addTransaction(user.id, newTx);
 
     // Also increment user XP
-    const currentStats = await db.getStats();
+    const currentStats = await db.getStats(user.id);
     let newXp = currentStats.currentXp + xpReward;
     let newLevel = currentStats.level;
     let newTitle = currentStats.title;
@@ -72,7 +74,7 @@ export async function POST(request: Request) {
       newTitle = `Pengatur Bijak (Level ${newLevel})`;
     }
 
-    const updatedStats = await db.updateStats({
+    const updatedStats = await db.updateStats(user.id, {
       ...currentStats,
       level: newLevel,
       currentXp: newXp,
@@ -88,7 +90,8 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    if (!(await requireUser())) {
+    const user = await requireUser();
+    if (!user) {
       return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
     }
     const body = await request.json();
@@ -106,7 +109,7 @@ export async function PUT(request: Request) {
       xpEarned: Number(body.xpEarned) || 25,
     };
 
-    const saved = await db.updateTransaction(updatedTx);
+    const saved = await db.updateTransaction(user.id, updatedTx);
     return NextResponse.json({ transaction: saved });
   } catch (error) {
     console.error('Failed to update transaction:', error);
@@ -116,7 +119,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    if (!(await requireUser())) {
+    const user = await requireUser();
+    if (!user) {
       return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
     }
     const { searchParams } = new URL(request.url);
@@ -128,10 +132,10 @@ export async function DELETE(request: Request) {
     }
 
     if (isPermanent) {
-      await db.permanentDeleteTransaction(id);
+      await db.permanentDeleteTransaction(user.id, id);
       return NextResponse.json({ success: true, id, permanent: true });
     } else {
-      await db.deleteTransaction(id);
+      await db.deleteTransaction(user.id, id);
       return NextResponse.json({ success: true, id, permanent: false });
     }
   } catch (error) {

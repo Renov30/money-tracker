@@ -1,10 +1,6 @@
 import { Pool } from 'pg';
 import { Transaction, Goal, UserStats, CustomCategory, AuthUser, UserRole, UserGender } from '@/types';
-import {
-  INITIAL_USER_STATS,
-  INITIAL_TRANSACTIONS,
-  INITIAL_GOALS,
-} from './storage';
+import { INITIAL_USER_STATS } from './storage';
 
 // Initialize PostgreSQL pool
 const pool = new Pool({
@@ -124,58 +120,6 @@ export async function initDb() {
         );
       `);
 
-      // Check if user_stats row exists
-      const statsRes = await client.query('SELECT * FROM user_stats WHERE id = $1', ['current_user']);
-      if (statsRes.rowCount === 0) {
-        await client.query(
-          `INSERT INTO user_stats (id, name, title, level, current_xp, xp_to_next_level, streak_days, last_active_date, monthly_budget)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-          [
-            'current_user',
-            INITIAL_USER_STATS.name,
-            INITIAL_USER_STATS.title,
-            INITIAL_USER_STATS.level,
-            INITIAL_USER_STATS.currentXp,
-            INITIAL_USER_STATS.xpToNextLevel,
-            INITIAL_USER_STATS.streakDays,
-            INITIAL_USER_STATS.lastActiveDate,
-            INITIAL_USER_STATS.monthlyBudget,
-          ]
-        );
-      }
-
-      // Check if transactions seeded
-      const txRes = await client.query('SELECT COUNT(*) FROM transactions');
-      if (parseInt(txRes.rows[0].count, 10) === 0) {
-        for (const tx of INITIAL_TRANSACTIONS) {
-          await client.query(
-            `INSERT INTO transactions (id, title, amount, type, category, date, xp_earned)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
-            [tx.id, tx.title, tx.amount, tx.type, tx.category, tx.date, tx.xpEarned]
-          );
-        }
-      }
-
-      // Check if goals seeded (only on first init if table newly created)
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS system_seeds (
-          key VARCHAR(100) PRIMARY KEY,
-          seeded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-      `);
-
-      const seededRes = await client.query('SELECT 1 FROM system_seeds WHERE key = $1', ['goals_initial_seed']);
-      if (seededRes.rowCount === 0) {
-        for (const goal of INITIAL_GOALS) {
-          await client.query(
-            `INSERT INTO goals (id, title, target_amount, current_amount, category)
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
-            [goal.id, goal.title, goal.targetAmount, goal.currentAmount, goal.category]
-          );
-        }
-        await client.query('INSERT INTO system_seeds (key) VALUES ($1) ON CONFLICT DO NOTHING', ['goals_initial_seed']);
-      }
-
       isInitialized = true;
     } finally {
       client.release();
@@ -188,11 +132,11 @@ export async function initDb() {
 // Data access operations
 export const db = {
   // TRANSACTIONS (Active Only)
-  async getTransactions(): Promise<Transaction[]> {
+  async getTransactions(userId: string): Promise<Transaction[]> {
     await initDb();
     try {
       const res = await pool.query(
-        'SELECT id, title, amount::bigint, type, category, date, xp_earned as "xpEarned", deleted_at as "deletedAt" FROM transactions WHERE deleted_at IS NULL ORDER BY created_at DESC'
+        'SELECT id, title, amount::bigint, type, category, date, xp_earned as "xpEarned", deleted_at as "deletedAt" FROM transactions WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC', [userId]
       );
       return res.rows.map(r => ({
         ...r,
@@ -201,12 +145,12 @@ export const db = {
         deletedAt: r.deletedAt ? new Date(r.deletedAt).toISOString() : null,
       }));
     } catch {
-      return INITIAL_TRANSACTIONS;
+      return [];
     }
   },
 
   // TRASH TRANSACTIONS (Soft Deleted, auto purges > 30 days)
-  async getTrashTransactions(): Promise<Transaction[]> {
+  async getTrashTransactions(userId: string): Promise<Transaction[]> {
     await initDb();
     try {
       // 30-day auto retention purge
@@ -215,7 +159,7 @@ export const db = {
       );
 
       const res = await pool.query(
-        'SELECT id, title, amount::bigint, type, category, date, xp_earned as "xpEarned", deleted_at as "deletedAt" FROM transactions WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC'
+        'SELECT id, title, amount::bigint, type, category, date, xp_earned as "xpEarned", deleted_at as "deletedAt" FROM transactions WHERE user_id = $1 AND deleted_at IS NOT NULL ORDER BY deleted_at DESC', [userId]
       );
       return res.rows.map(r => ({
         ...r,
@@ -229,13 +173,13 @@ export const db = {
     }
   },
 
-  async addTransaction(tx: Omit<Transaction, 'id' | 'xpEarned'> & { id: string; xpEarned: number }): Promise<Transaction> {
+  async addTransaction(userId: string, tx: Omit<Transaction, 'id' | 'xpEarned'> & { id: string; xpEarned: number }): Promise<Transaction> {
     await initDb();
     try {
       await pool.query(
-        `INSERT INTO transactions (id, title, amount, type, category, date, xp_earned)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tx.id, tx.title, tx.amount, tx.type, tx.category, tx.date, tx.xpEarned]
+        `INSERT INTO transactions (id, title, amount, type, category, date, xp_earned, user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [tx.id, tx.title, tx.amount, tx.type, tx.category, tx.date, tx.xpEarned, userId]
       );
       return tx;
     } catch (e) {
@@ -245,10 +189,10 @@ export const db = {
   },
 
   // Soft delete: sets deleted_at to NOW()
-  async deleteTransaction(id: string): Promise<boolean> {
+  async deleteTransaction(userId: string, id: string): Promise<boolean> {
     await initDb();
     try {
-      await pool.query('UPDATE transactions SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1', [id]);
+      await pool.query('UPDATE transactions SET deleted_at = CURRENT_TIMESTAMP WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
     } catch {
       return false;
@@ -256,10 +200,10 @@ export const db = {
   },
 
   // Restore transaction from trash
-  async restoreTransaction(id: string): Promise<boolean> {
+  async restoreTransaction(userId: string, id: string): Promise<boolean> {
     await initDb();
     try {
-      await pool.query('UPDATE transactions SET deleted_at = NULL WHERE id = $1', [id]);
+      await pool.query('UPDATE transactions SET deleted_at = NULL WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
     } catch {
       return false;
@@ -267,10 +211,10 @@ export const db = {
   },
 
   // Permanent delete
-  async permanentDeleteTransaction(id: string): Promise<boolean> {
+  async permanentDeleteTransaction(userId: string, id: string): Promise<boolean> {
     await initDb();
     try {
-      await pool.query('DELETE FROM transactions WHERE id = $1', [id]);
+      await pool.query('DELETE FROM transactions WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
     } catch {
       return false;
@@ -278,24 +222,24 @@ export const db = {
   },
 
   // Empty trash
-  async emptyTrash(): Promise<boolean> {
+  async emptyTrash(userId: string): Promise<boolean> {
     await initDb();
     try {
-      await pool.query('DELETE FROM transactions WHERE deleted_at IS NOT NULL');
+      await pool.query('DELETE FROM transactions WHERE deleted_at IS NOT NULL AND user_id = $1', [userId]);
       return true;
     } catch {
       return false;
     }
   },
 
-  async updateTransaction(tx: Transaction): Promise<Transaction> {
+  async updateTransaction(userId: string, tx: Transaction): Promise<Transaction> {
     await initDb();
     try {
       await pool.query(
         `UPDATE transactions 
          SET title = $1, amount = $2, type = $3, category = $4, date = $5
-         WHERE id = $6`,
-        [tx.title, tx.amount, tx.type, tx.category, tx.date, tx.id]
+         WHERE id = $6 AND user_id = $7`,
+        [tx.title, tx.amount, tx.type, tx.category, tx.date, tx.id, userId]
       );
       return tx;
     } catch (e) {
@@ -305,11 +249,11 @@ export const db = {
   },
 
   // GOALS
-  async getGoals(): Promise<Goal[]> {
+  async getGoals(userId: string): Promise<Goal[]> {
     await initDb();
     try {
       const res = await pool.query(
-        'SELECT id, title, target_amount as "targetAmount", current_amount as "currentAmount", category, COALESCE(is_main, FALSE) as "isMain" FROM goals ORDER BY is_main DESC, created_at ASC'
+        'SELECT id, title, target_amount as "targetAmount", current_amount as "currentAmount", category, COALESCE(is_main, FALSE) as "isMain" FROM goals WHERE user_id = $1 ORDER BY is_main DESC, created_at ASC', [userId]
       );
       return res.rows.map(r => ({
         ...r,
@@ -322,13 +266,13 @@ export const db = {
     }
   },
 
-  async addGoal(goal: Goal): Promise<Goal> {
+  async addGoal(userId: string, goal: Goal): Promise<Goal> {
     await initDb();
     try {
       await pool.query(
-        `INSERT INTO goals (id, title, target_amount, current_amount, category, is_main)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [goal.id, goal.title, goal.targetAmount, goal.currentAmount, goal.category, Boolean(goal.isMain)]
+        `INSERT INTO goals (id, title, target_amount, current_amount, category, is_main, user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [goal.id, goal.title, goal.targetAmount, goal.currentAmount, goal.category, Boolean(goal.isMain), userId]
       );
       return goal;
     } catch {
@@ -336,14 +280,14 @@ export const db = {
     }
   },
 
-  async updateGoal(goal: Goal): Promise<Goal> {
+  async updateGoal(userId: string, goal: Goal): Promise<Goal> {
     await initDb();
     try {
       await pool.query(
         `UPDATE goals 
          SET title = $1, target_amount = $2, current_amount = $3, category = $4
-         WHERE id = $5`,
-        [goal.title, goal.targetAmount, goal.currentAmount, goal.category, goal.id]
+         WHERE id = $5 AND user_id = $6`,
+        [goal.title, goal.targetAmount, goal.currentAmount, goal.category, goal.id, userId]
       );
       return goal;
     } catch (e) {
@@ -352,10 +296,10 @@ export const db = {
     }
   },
 
-  async deleteGoal(id: string): Promise<boolean> {
+  async deleteGoal(userId: string, id: string): Promise<boolean> {
     await initDb();
     try {
-      await pool.query('DELETE FROM goals WHERE id = $1', [id]);
+      await pool.query('DELETE FROM goals WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
     } catch (e) {
       console.error('Error deleting goal in DB:', e);
@@ -363,20 +307,20 @@ export const db = {
     }
   },
 
-  async toggleLockInGoal(id: string): Promise<boolean> {
+  async toggleLockInGoal(userId: string, id: string): Promise<boolean> {
     await initDb();
     try {
       // Cek apakah target ini sedang terkunci
-      const res = await pool.query('SELECT is_main FROM goals WHERE id = $1', [id]);
+      const res = await pool.query('SELECT is_main FROM goals WHERE id = $1 AND user_id = $2', [id, userId]);
       const currentIsMain = Boolean(res.rows[0]?.is_main);
 
       // Selalu reset semua target lainnya menjadi FALSE
-      await pool.query('UPDATE goals SET is_main = FALSE');
+      await pool.query('UPDATE goals SET is_main = FALSE WHERE user_id = $1', [userId]);
 
       // Jika sebelumnya belum terkunci, jadikan TRUE (Lock In)
       // Jika sebelumnya sudah terkunci, biarkan tetap FALSE (Unlock)
       if (!currentIsMain) {
-        await pool.query('UPDATE goals SET is_main = TRUE WHERE id = $1', [id]);
+        await pool.query('UPDATE goals SET is_main = TRUE WHERE id = $1 AND user_id = $2', [id, userId]);
       }
 
       return true;
@@ -386,14 +330,14 @@ export const db = {
     }
   },
 
-  async topUpGoal(id: string, amount: number, dateStr?: string): Promise<boolean> {
+  async topUpGoal(userId: string, id: string, amount: number, dateStr?: string): Promise<boolean> {
     await initDb();
     try {
       await pool.query(
         `UPDATE goals 
          SET current_amount = LEAST(target_amount, current_amount + $1) 
-         WHERE id = $2`,
-        [amount, id]
+         WHERE id = $2 AND user_id = $3`,
+        [amount, id, userId]
       );
 
       // Record topup history
@@ -411,11 +355,11 @@ export const db = {
     }
   },
 
-  async getGoalTopups(): Promise<{ id: string; goalId: string; amount: number; date: string }[]> {
+  async getGoalTopups(userId: string): Promise<{ id: string; goalId: string; amount: number; date: string }[]> {
     await initDb();
     try {
       const res = await pool.query(
-        'SELECT id, goal_id as "goalId", amount::bigint, date FROM goal_topups ORDER BY created_at ASC'
+        'SELECT id, goal_id as "goalId", amount::bigint, date FROM goal_topups WHERE goal_id IN (SELECT id FROM goals WHERE user_id = $1) ORDER BY created_at ASC', [userId]
       );
       return res.rows.map((r) => ({
         ...r,
@@ -427,15 +371,21 @@ export const db = {
   },
 
   // USER STATS
-  async getStats(): Promise<UserStats> {
+  async getStats(userId: string): Promise<UserStats> {
     await initDb();
     try {
+      await pool.query(
+        `INSERT INTO user_stats (id, user_id, name, title, level, current_xp, xp_to_next_level, streak_days, last_active_date, monthly_budget)
+         SELECT $1, id, name, 'Pengatur Pemula', 1, 0, 1000, 0, CURRENT_DATE::text, 0 FROM users WHERE id = $2
+         ON CONFLICT (user_id) DO NOTHING`,
+        [`stats-${userId}`, userId]
+      );
       const res = await pool.query(
         `SELECT name, title, level, current_xp as "currentXp", xp_to_next_level as "xpToNextLevel", 
                 streak_days as "streakDays", last_active_date as "lastActiveDate", monthly_budget as "monthlyBudget",
                 COALESCE(total_cash, 0) as "totalCash",
                 COALESCE(base_cash, 0) as "baseCash"
-         FROM user_stats WHERE id = 'current_user'`
+         FROM user_stats WHERE user_id = $1`, [userId]
       );
       if (res.rowCount && res.rowCount > 0) {
         const r = res.rows[0];
@@ -456,7 +406,7 @@ export const db = {
     }
   },
 
-  async updateStats(stats: UserStats): Promise<UserStats> {
+  async updateStats(userId: string, stats: UserStats): Promise<UserStats> {
     await initDb();
     try {
       await pool.query(
@@ -464,7 +414,7 @@ export const db = {
          SET name = $1, title = $2, level = $3, current_xp = $4, xp_to_next_level = $5, 
              streak_days = $6, last_active_date = $7, monthly_budget = $8, total_cash = $9, 
              base_cash = $10, updated_at = CURRENT_TIMESTAMP
-         WHERE id = 'current_user'`,
+         WHERE user_id = $11`,
         [
           stats.name,
           stats.title,
@@ -476,6 +426,7 @@ export const db = {
           stats.monthlyBudget,
           stats.totalCash || 0,
           stats.baseCash || 0,
+          userId,
         ]
       );
       return stats;
@@ -485,11 +436,11 @@ export const db = {
   },
 
   // CATEGORIES
-  async getCategories(): Promise<CustomCategory[]> {
+  async getCategories(userId: string): Promise<CustomCategory[]> {
     await initDb();
     try {
       const res = await pool.query(
-        'SELECT id, name, type FROM custom_categories ORDER BY created_at ASC'
+        'SELECT id, name, type FROM custom_categories WHERE user_id = $1 ORDER BY created_at ASC', [userId]
       );
       return res.rows;
     } catch {
@@ -497,12 +448,12 @@ export const db = {
     }
   },
 
-  async addCategory(cat: CustomCategory): Promise<CustomCategory> {
+  async addCategory(userId: string, cat: CustomCategory): Promise<CustomCategory> {
     await initDb();
     try {
       await pool.query(
-        'INSERT INTO custom_categories (id, name, type) VALUES ($1, $2, $3)',
-        [cat.id, cat.name, cat.type]
+        'INSERT INTO custom_categories (id, name, type, user_id) VALUES ($1, $2, $3, $4)',
+        [cat.id, cat.name, cat.type, userId]
       );
       return cat;
     } catch (e) {
@@ -511,25 +462,25 @@ export const db = {
     }
   },
 
-  async deleteCategory(id: string): Promise<boolean> {
+  async deleteCategory(userId: string, id: string): Promise<boolean> {
     await initDb();
     try {
-      await pool.query('DELETE FROM custom_categories WHERE id = $1', [id]);
+      await pool.query('DELETE FROM custom_categories WHERE id = $1 AND user_id = $2', [id, userId]);
       return true;
     } catch {
       return false;
     }
   },
 
-  async updateCategory(id: string, name: string): Promise<CustomCategory | null> {
+  async updateCategory(userId: string, id: string, name: string): Promise<CustomCategory | null> {
     await initDb();
     try {
-      const oldRes = await pool.query('SELECT * FROM custom_categories WHERE id = $1', [id]);
+      const oldRes = await pool.query('SELECT * FROM custom_categories WHERE id = $1 AND user_id = $2', [id, userId]);
       if (oldRes.rowCount === 0) return null;
       const oldCat = oldRes.rows[0];
 
-      await pool.query('UPDATE custom_categories SET name = $1 WHERE id = $2', [name, id]);
-      await pool.query('UPDATE transactions SET category = $1 WHERE category = $2', [name, oldCat.name]);
+      await pool.query('UPDATE custom_categories SET name = $1 WHERE id = $2 AND user_id = $3', [name, id, userId]);
+      await pool.query('UPDATE transactions SET category = $1 WHERE category = $2 AND user_id = $3', [name, oldCat.name, userId]);
 
       return { id, name, type: oldCat.type };
     } catch (e) {
