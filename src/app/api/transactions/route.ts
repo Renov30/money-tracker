@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
+import { requireUser } from '@/lib/require-user';
 import { db } from '@/lib/db';
 import { Transaction } from '@/types';
 
 export async function GET(request: Request) {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const { searchParams } = new URL(request.url);
     const isTrash = searchParams.get('trash') === 'true';
 
@@ -22,6 +26,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const body = await request.json();
 
     // 1. Action: Restore from trash
@@ -81,6 +88,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const body = await request.json();
     if (!body.id) {
       return NextResponse.json({ error: 'Transaction ID is required' }, { status: 400 });
@@ -106,6 +116,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const isPermanent = searchParams.get('permanent') === 'true';

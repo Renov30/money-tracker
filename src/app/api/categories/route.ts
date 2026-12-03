@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
+import { requireUser } from '@/lib/require-user';
 import { db } from '@/lib/db';
 import { CustomCategory } from '@/types';
 
 export async function GET() {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const categories = await db.getCategories();
     return NextResponse.json(categories);
   } catch (error) {
@@ -14,6 +18,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const body = await request.json();
     if (!body.name || !body.name.trim()) {
       return NextResponse.json({ error: 'Category name is required' }, { status: 400 });
@@ -35,6 +42,9 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) {
@@ -51,6 +61,9 @@ export async function DELETE(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    if (!(await requireUser())) {
+      return NextResponse.json({ error: 'Login diperlukan.' }, { status: 401 });
+    }
     const body = await request.json();
     if (!body.id || !body.name || !body.name.trim()) {
       return NextResponse.json({ error: 'Category ID and name are required' }, { status: 400 });
