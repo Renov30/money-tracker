@@ -15,16 +15,7 @@ VALUES (
     '2026-10-28',
     7000000
 )
-ON CONFLICT (id) DO UPDATE SET
-    name = EXCLUDED.name,
-    title = EXCLUDED.title,
-    level = EXCLUDED.level,
-    current_xp = EXCLUDED.current_xp,
-    xp_to_next_level = EXCLUDED.xp_to_next_level,
-    streak_days = EXCLUDED.streak_days,
-    last_active_date = EXCLUDED.last_active_date,
-    monthly_budget = EXCLUDED.monthly_budget,
-    updated_at = CURRENT_TIMESTAMP;
+ON CONFLICT (id) DO NOTHING;
 
 -- 2. Seed Custom Categories
 INSERT INTO custom_categories (id, name, type, user_id) VALUES
@@ -92,10 +83,4 @@ INSERT INTO users (id, username, password_hash, name, role, gender, age) VALUES
         'pria',
         22
     )
-ON CONFLICT (username) DO UPDATE SET
-    password_hash = EXCLUDED.password_hash,
-    name = EXCLUDED.name,
-    role = EXCLUDED.role,
-    gender = EXCLUDED.gender,
-    age = EXCLUDED.age,
-    updated_at = CURRENT_TIMESTAMP;
+ON CONFLICT (username) DO NOTHING;
