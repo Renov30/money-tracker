@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import InteractiveMascot from './InteractiveMascot';
 
 interface HeroBannerProps {
   userName: string;
@@ -36,10 +35,6 @@ export default function LingoraHeroBanner({
         </button>
       </div>
 
-      {/* Interactive Wallaby Mascot on the Right */}
-      <div className="absolute right-8 -top-10 z-0 pointer-events-auto">
-        <InteractiveMascot size={360} />
-      </div>
     </div>
   );
 }

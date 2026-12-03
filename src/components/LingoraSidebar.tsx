@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Link from 'next/link';
-import WallyLogo from './WallyLogo';
 import {
   IoHome,
   IoTrendingUp,
@@ -71,9 +70,8 @@ export default function LingoraSidebar({
       <div className="space-y-6">
         {/* App Branding (Duolingo bold header style) */}
         <div className="flex items-center gap-3 px-3 pt-1">
-          <WallyLogo size={40} />
           <span className="text-xl font-black text-amber-500 tracking-tight">
-            wally
+            Money Tracker
           </span>
         </div>
 

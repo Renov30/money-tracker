@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import WallabyMascot from '@/components/WallabyMascot';
 import { IoAlertCircle, IoLockClosed, IoPerson, IoArrowForward, IoEye, IoEyeOff } from 'react-icons/io5';
 
 export default function LoginPage() {
@@ -49,13 +48,9 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-white flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-sm bg-white rounded-2xl p-6 sm:p-8 border-2 border-slate-200 space-y-6">
-        {/* Mascot & Branding Header */}
-        <div className="text-center space-y-2">
-          <div className="w-16 h-16 rounded-2xl bg-amber-50 border-2 border-amber-200 mx-auto flex items-center justify-center">
-            <WallabyMascot size={48} mood="happy" />
-          </div>
+        <div className="text-center">
           <h1 className="text-xl font-black text-slate-800 tracking-tight">
-            Masuk ke Wally
+            Masuk
           </h1>
         </div>
 

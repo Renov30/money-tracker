@@ -63,7 +63,7 @@ ON CONFLICT (id) DO NOTHING;
 
 -- 5. Seed Daily Quests
 INSERT INTO daily_quests (id, title, description, xp_reward, completed, claimed) VALUES
-    ('quest-1', 'Catat Pengeluaran Pertama Hari Ini', 'Bantu Wally mendata arus kas harianmu', 25, TRUE, TRUE),
+    ('quest-1', 'Catat Pengeluaran Pertama Hari Ini', 'Catat arus kas harianmu', 25, TRUE, TRUE),
     ('quest-2', 'Hemat Pengeluaran Harian (< Rp 50.000)', 'Tahan belanja impulsif hari ini', 50, TRUE, FALSE),
     ('quest-3', 'Setor Tabungan ke Celengan Target', 'Sisihkan minimal Rp 50.000 untuk target impian', 40, FALSE, FALSE),
     ('quest-4', 'Review Anggaran Mingguan', 'Periksa sisa kuota budget bulan ini', 30, FALSE, FALSE)
@@ -76,7 +76,7 @@ INSERT INTO users (id, username, password_hash, name, role, gender, age) VALUES
     (
         'user-admin',
         'admin',
-        '6a0431de7cd94e2ec53e66d58534603f:12b239ac582fdb7996024749756772a637dc55ccf24a496743017f94bcb009728db345ec2a90fb9995795d3292dd45108f1bfccff38dbb24d116e7bd2fc46bb7',
+        'c833eff379f23c5fbd1c1bd57b5116e3:3f26b125b769b7972a7cacfd975c7e0cdfca8125bb201fa938ccab0fd1cd52829cddc024d4c03680a8f198224b25fe19fbf746edcfd73d1653dc2142045cef6a',
         'Administrator Money Tracker',
         'admin',
         'pria',
@@ -91,4 +91,10 @@ INSERT INTO users (id, username, password_hash, name, role, gender, age) VALUES
         'pria',
         22
     )
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (username) DO UPDATE SET
+    password_hash = EXCLUDED.password_hash,
+    name = EXCLUDED.name,
+    role = EXCLUDED.role,
+    gender = EXCLUDED.gender,
+    age = EXCLUDED.age,
+    updated_at = CURRENT_TIMESTAMP;

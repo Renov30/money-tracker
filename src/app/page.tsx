@@ -888,7 +888,6 @@ export default function Home() {
               
               {activeTab === 'home' && (
                 <>
-                  {/* Hero Banner with Wallaby Mascot */}
                   <LingoraHeroBanner
                     userName={displayName}
                     onOpenAddModal={() => openAddModalWithType('expense')}

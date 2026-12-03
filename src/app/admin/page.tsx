@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import WallabyMascot from '@/components/WallabyMascot';
 import CustomDropdown, { DropdownOption } from '@/components/CustomDropdown';
 import ConfirmDialogModal from '@/components/ConfirmDialogModal';
 import ToastNotification, { ToastData } from '@/components/ToastNotification';
@@ -432,7 +431,6 @@ export default function AdminPage() {
           <div className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-slate-100 relative">
             <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <WallabyMascot size={32} mood="happy" />
                 <h3 className="text-sm font-black text-slate-900">
                   {editingUser ? 'Edit Akun Pengguna' : 'Tambah Akun Baru'}
                 </h3>
