@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { requireUser } from '@/lib/require-user';
 import { db } from '@/lib/db';
 import { Transaction } from '@/types';
@@ -49,39 +50,27 @@ export async function POST(request: Request) {
     }
 
     // 3. Normal create transaction
+    const amount = Number(body.amount);
+    if (typeof body.title !== 'string' || !body.title.trim() ||
+        !Number.isSafeInteger(amount) || amount <= 0 ||
+        !['income', 'expense'].includes(body.type) ||
+        typeof body.category !== 'string' || !body.category.trim()) {
+      return NextResponse.json({ error: 'Data transaksi tidak valid.' }, { status: 400 });
+    }
     const xpReward = 25;
     const newTx: Transaction = {
-      id: `tx-${Date.now()}`,
-      title: body.title,
-      amount: Number(body.amount),
+      id: `tx-${crypto.randomUUID()}`,
+      title: body.title.trim(),
+      amount,
       type: body.type,
       category: body.category,
       date: body.date || new Date().toISOString().split('T')[0],
       xpEarned: xpReward,
     };
 
-    const saved = await db.addTransaction(user.id, newTx);
+    const updatedStats = await db.addTransactionWithXp(user.id, newTx);
 
-    // Also increment user XP
-    const currentStats = await db.getStats(user.id);
-    let newXp = currentStats.currentXp + xpReward;
-    let newLevel = currentStats.level;
-    let newTitle = currentStats.title;
-
-    if (newXp >= currentStats.xpToNextLevel) {
-      newLevel += 1;
-      newXp = newXp - currentStats.xpToNextLevel;
-      newTitle = `Pengatur Bijak (Level ${newLevel})`;
-    }
-
-    const updatedStats = await db.updateStats(user.id, {
-      ...currentStats,
-      level: newLevel,
-      currentXp: newXp,
-      title: newTitle,
-    });
-
-    return NextResponse.json({ transaction: saved, stats: updatedStats });
+    return NextResponse.json({ transaction: newTx, stats: updatedStats });
   } catch (error) {
     console.error('Failed to create/handle transaction:', error);
     return NextResponse.json({ error: 'Failed to handle transaction' }, { status: 500 });
@@ -98,11 +87,18 @@ export async function PUT(request: Request) {
     if (!body.id) {
       return NextResponse.json({ error: 'Transaction ID is required' }, { status: 400 });
     }
+    const amount = Number(body.amount);
+    if (typeof body.title !== 'string' || !body.title.trim() ||
+        !Number.isSafeInteger(amount) || amount <= 0 ||
+        !['income', 'expense'].includes(body.type) ||
+        typeof body.category !== 'string' || !body.category.trim()) {
+      return NextResponse.json({ error: 'Data transaksi tidak valid.' }, { status: 400 });
+    }
 
     const updatedTx: Transaction = {
       id: body.id,
       title: body.title,
-      amount: Number(body.amount),
+      amount,
       type: body.type,
       category: body.category,
       date: body.date || new Date().toISOString().split('T')[0],

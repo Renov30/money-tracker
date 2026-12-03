@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import crypto from 'crypto';
 import { Transaction, Goal, UserStats, CustomCategory, AuthUser, UserRole, UserGender } from '@/types';
 import { INITIAL_USER_STATS } from './storage';
 
@@ -131,6 +132,82 @@ export async function initDb() {
 
 // Data access operations
 export const db = {
+  async addTransactionWithXp(userId: string, tx: Transaction): Promise<UserStats> {
+    await this.getStats(userId);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO transactions (id, title, amount, type, category, date, xp_earned, user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [tx.id, tx.title, tx.amount, tx.type, tx.category, tx.date, tx.xpEarned, userId]
+      );
+      await client.query(
+        `UPDATE user_stats SET current_xp = MOD(current_xp + $1, xp_to_next_level),
+         level = level + (current_xp + $1) / xp_to_next_level,
+         title = 'Pengatur Bijak (Level ' || (level + (current_xp + $1) / xp_to_next_level) || ')',
+         updated_at = CURRENT_TIMESTAMP WHERE user_id = $2`,
+        [tx.xpEarned, userId]
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    return this.getStats(userId);
+  },
+
+  async addGoalWithXp(userId: string, goal: Goal): Promise<UserStats> {
+    await this.getStats(userId);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO goals (id, title, target_amount, current_amount, category, is_main, user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [goal.id, goal.title, goal.targetAmount, goal.currentAmount, goal.category, Boolean(goal.isMain), userId]
+      );
+      await client.query(`UPDATE user_stats SET current_xp = MOD(current_xp + 30, xp_to_next_level),
+        level = level + (current_xp + 30) / xp_to_next_level,
+        title = 'Pengatur Bijak (Level ' || (level + (current_xp + 30) / xp_to_next_level) || ')'
+        WHERE user_id = $1`, [userId]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    return this.getStats(userId);
+  },
+
+  async topUpGoalWithXp(userId: string, id: string, amount: number, date: string): Promise<UserStats> {
+    await this.getStats(userId);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        'UPDATE goals SET current_amount = LEAST(target_amount, current_amount + $1) WHERE id = $2 AND user_id = $3',
+        [amount, id, userId]
+      );
+      if (!updated.rowCount) throw new Error('Target tidak ditemukan');
+      await client.query('INSERT INTO goal_topups (id, goal_id, amount, date) VALUES ($1, $2, $3, $4)',
+        [`topup-${crypto.randomUUID()}`, id, amount, date]);
+      await client.query(`UPDATE user_stats SET current_xp = MOD(current_xp + 25, xp_to_next_level),
+        level = level + (current_xp + 25) / xp_to_next_level,
+        title = 'Pengatur Bijak (Level ' || (level + (current_xp + 25) / xp_to_next_level) || ')'
+        WHERE user_id = $1`, [userId]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+    return this.getStats(userId);
+  },
   // TRANSACTIONS (Active Only)
   async getTransactions(userId: string): Promise<Transaction[]> {
     await initDb();

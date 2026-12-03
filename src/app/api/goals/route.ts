@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import crypto from 'crypto';
 import { requireUser } from '@/lib/require-user';
 import { db } from '@/lib/db';
 import { Goal } from '@/types';
@@ -39,40 +40,35 @@ export async function POST(request: Request) {
 
     if (body.action === 'topup') {
       const { id, amount, date } = body;
-      await db.topUpGoal(user.id, id, Number(amount), date);
-
-      // Award XP
-      const currentStats = await db.getStats(user.id);
-      const updatedStats = await db.updateStats(user.id, {
-        ...currentStats,
-        currentXp: currentStats.currentXp + 25,
-      });
+      const value = Number(amount);
+      if (typeof id !== 'string' || !Number.isSafeInteger(value) || value <= 0) {
+        return NextResponse.json({ error: 'Nominal top up tidak valid.' }, { status: 400 });
+      }
+      const updatedStats = await db.topUpGoalWithXp(user.id, id, value, date || new Date().toISOString().slice(0, 10));
 
       const updatedGoals = await db.getGoals(user.id);
       return NextResponse.json({ goals: updatedGoals, stats: updatedStats });
     }
 
     // Default: create new goal
+    const targetAmount = Number(body.targetAmount);
+    if (typeof body.title !== 'string' || !body.title.trim() ||
+        !Number.isSafeInteger(targetAmount) || targetAmount <= 0) {
+      return NextResponse.json({ error: 'Data target tidak valid.' }, { status: 400 });
+    }
     const newGoal: Goal = {
-      id: `goal-${Date.now()}`,
-      title: body.title,
-      targetAmount: Number(body.targetAmount),
+      id: `goal-${crypto.randomUUID()}`,
+      title: body.title.trim(),
+      targetAmount,
       currentAmount: 0,
       category: body.category || 'Target Impian',
       isMain: Boolean(body.isMain),
     };
 
-    const saved = await db.addGoal(user.id, newGoal);
-
-    // Award +30 XP
-    const currentStats = await db.getStats(user.id);
-    const updatedStats = await db.updateStats(user.id, {
-      ...currentStats,
-      currentXp: currentStats.currentXp + 30,
-    });
+    const updatedStats = await db.addGoalWithXp(user.id, newGoal);
 
     const updatedGoals = await db.getGoals(user.id);
-    return NextResponse.json({ goal: saved, goals: updatedGoals, stats: updatedStats });
+    return NextResponse.json({ goal: newGoal, goals: updatedGoals, stats: updatedStats });
   } catch (error) {
     console.error('Failed to update goals:', error);
     return NextResponse.json({ error: 'Failed to update goals' }, { status: 500 });
@@ -87,12 +83,19 @@ export async function PUT(request: Request) {
     }
     const body = await request.json();
     const { id, title, targetAmount, currentAmount, category } = body;
+    const target = Number(targetAmount);
+    const current = Number(currentAmount || 0);
+    if (typeof id !== 'string' || typeof title !== 'string' || !title.trim() ||
+        !Number.isSafeInteger(target) || target <= 0 ||
+        !Number.isSafeInteger(current) || current < 0) {
+      return NextResponse.json({ error: 'Data target tidak valid.' }, { status: 400 });
+    }
 
     const updatedGoal: Goal = {
       id,
-      title,
-      targetAmount: Number(targetAmount),
-      currentAmount: Number(currentAmount || 0),
+      title: title.trim(),
+      targetAmount: target,
+      currentAmount: current,
       category: category || 'Target Impian',
     };
 
